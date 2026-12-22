@@ -18,6 +18,7 @@ then one episode per substantive exchange, first to last:
 
 - No length limit. Completeness of the flow beats brevity.
 - Reasons and rejected alternatives only when stated in the conversation. Never invent.
+- Automatic capture (key <YYYYMMDD-HHMM>-auto-<conversation id>, written by brain.py): 요청 and 결과 only, verbatim, new turns only.
 - Any format (txt/md/Google Doc), several files per key, empty files: all allowed. Ingest reads only inbox and absorbs them.
 
 example:

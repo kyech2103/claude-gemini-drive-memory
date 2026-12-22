@@ -24,6 +24,7 @@ rules:
 2. Read each as text → save to work/in/<fileId>.txt (Google Docs too). Note each file's createdTime.
 3. Get key and v from line 1. Broken header → take key from the filename MEM_<key>. Still none → hold.
 4. v != 1 → hold and count it under versions.
+   - A key containing "-auto-" is a machine capture: 요청/결과 are the raw user message and the AI's last answer, holding only what is new since the previous capture. Nothing worth keeping (setup chatter, dead ends, facts git already records) → archive it with no mem lines. Never copy a secret that slipped through.
 5. Empty text → nothing to merge; trash it in step 5. Any text at all → process it (episodes, old fact lines or free text are all fine).
 6. Group by key, sorted by createdTime. Each input holds the whole session, so the newest one is enough; read an older input or archive/<key>.* only for episodes the newest lacks (cut by compaction).
 
