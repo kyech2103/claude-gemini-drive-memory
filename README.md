@@ -117,4 +117,4 @@ Gemini를 다른 Google 계정에서도 쓰면 설치 중에 말한다. Gemini�
 
 ## 라이선스
 
-MIT
+[Apache License 2.0](LICENSE)
