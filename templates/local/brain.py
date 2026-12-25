@@ -4,7 +4,7 @@ recall : UserPromptSubmit 훅. 질문과 맞는 기억만 골라 넣는다
 """
 import collections, datetime, glob, html, json, math, os, re, sys, time, urllib.request, zipfile
 
-VERSION = '1.0.0'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
+VERSION = '1.0.1'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
 REPO = 'kyech2103/claude-gemini-drive-memory'
 
 HOME = os.path.expanduser('~')
@@ -222,8 +222,8 @@ def look(now=None):  # sync가 하루 한 번 GitHub에 버전 번호만 묻는�
     try:
         u = load(UPDATE, {})
         if os.environ.get('NO_UPDATE_NOTIFIER') or 0 <= now - u.get('at', 0) < 86400: return
-        u['at'] = now; save(UPDATE, u)
-        u['tag'] = json.loads(fetch(f'https://api.github.com/repos/{REPO}/releases/latest'))['tag_name']; save(UPDATE, u)
+        u['tag'] = json.loads(fetch(f'https://api.github.com/repos/{REPO}/releases/latest'))['tag_name']
+        u['at'] = now; save(UPDATE, u)  # 성공했을 때만 적는다. 인터넷이 없었으면 다음 sync가 다시 묻는다
     except Exception: pass
 
 def fetch(url):

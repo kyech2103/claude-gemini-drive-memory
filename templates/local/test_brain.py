@@ -45,5 +45,6 @@ os.environ['NO_UPDATE_NOTIFIER'] = '1'; brain.look(time.time() + 90000); assert 
 for i, t in enumerate(('v' + brain.VERSION, 'v0.0.1', 'v9.0.0 rm')): tag[0] = t; brain.look(time.time() + 90000 * (i + 1)); assert not brain.news('d4'), t
 assert len(asked) == 4
 def down(url): raise OSError
-brain.fetch = down; brain.look(time.time() + 900000)                             # 인터넷이 없어도 조용히 지나간다
+brain.fetch = down; brain.look(time.time() + 900000)                             # 인터넷이 없으면 조용히 지나가고, 다음에 다시 묻는다
+tag[0] = 'v9.0.0'; brain.fetch = fake; brain.look(time.time() + 900900); assert len(asked) == 5 and brain.news('d5')
 print('OK')
