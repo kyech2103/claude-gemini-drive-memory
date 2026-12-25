@@ -80,3 +80,4 @@ Gemini saves only into folders that are not shared, so the second account saves 
    - Gemini, in the skill screen: upload gemini-sss.zip and gemini-hhh.zip
    - Skip the apps they do not use.
 3. Tell them: open a new Claude Code session, try /sss, then /hhh.
+4. Tell them to keep this folder: ids.env in it is needed for updates (UPDATE.md).

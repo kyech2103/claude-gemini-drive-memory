@@ -95,11 +95,25 @@ Gemini 예약 작업은 태스크 모드 대화만 볼 수 있고 일반 챗은 
 
 Gemini를 다른 Google 계정에서도 쓰면 설치 중에 말한다. Gemini는 다른 계정과 공유된 폴더에 저장하지 못하므로, 그 계정의 비공개 폴더에 저장하고 Apps Script 두 개(`templates/secondary/`)가 매일 새벽 본계정 inbox로 옮긴다.
 
+## 새 버전 알림
+
+자동 저장을 쓰면 `brain.py`가 하루 한 번 GitHub에 새 정식 버전이 있는지 묻는다. 있으면 Claude Code가 그날 첫 답변 끝에 한 줄로 알려 준다. 저절로 바뀌지는 않는다.
+
+받는 방법: 설치할 때 쓴 폴더를 Claude Code로 열고 `UPDATE.md 읽고 업데이트해줘`라고 입력한다. 바뀐 부분만 골라 백업하고 바꾸며, 저장된 기록과 직접 고친 파일은 덮어쓰지 않는다. 폴더에 있는 `ids.env`가 필요하므로 설치 뒤에도 폴더를 지우지 않는다.
+
+- GitHub에는 버전 번호만 묻고 대화 내용은 보내지 않는다. 끄려면 환경 변수 `NO_UPDATE_NOTIFIER=1`을 설정한다.
+- 자동 저장 없이 `/sss`, `/hhh`만 쓰면 알림이 없다. GitHub에서 이 저장소의 **Watch > Custom > Releases**를 켜면 메일로 받을 수 있다.
+- v1.0.0 전에 설치했다면 알림 기능이 없다. 폴더에서 `git pull`을 한 번 하고 위와 같이 업데이트한다.
+- `UPDATE.md` 절차는 문서로만 써 두었고, 실제 설치본을 처음부터 끝까지 업데이트해 본 적은 아직 없다.
+
+새 버전을 낼 때는 `templates/local/brain.py`의 `VERSION`을 올려 푸시한 뒤, 같은 숫자의 태그(예: `v1.1.0`)로 GitHub Release를 만든다. Release를 만들어야 알림이 간다.
+
 ## 파일
 
 | 경로 | 내용 |
 |---|---|
 | `INSTALL.md` | 설치를 맡는 AI가 읽는 절차 |
+| `UPDATE.md` | 업데이트를 맡는 AI가 읽는 절차 |
 | `fill.sh` | `templates/`의 `{{ID}}` 칸을 내 폴더 ID로 채운다 |
 | `templates/drive/_sys/` | `contract.md`(파일 형식), `ingest.md`(주간 정제 절차) |
 | `templates/skills/` | 앱별 `/sss`, `/hhh` 스킬 |

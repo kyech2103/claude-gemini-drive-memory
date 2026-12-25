@@ -37,4 +37,13 @@ tz('a', i2, i1); assert brain.capture() == []                                   
 tz('b', i4, i3, i2, i1); k = brain.capture(); assert len(k) == 1 and '보험료' in brain.read(k[0]) and '아반떼' not in brain.read(k[0]), k
 tz('c', i4, i3, i2, i1); assert brain.capture() == []                            # 매번 전체 기록이 와도 새 것만
 open(f'{T}/tk/broken.zip', 'w').write('x'); assert brain.capture() == [] and brain.problems
+asked = []; tag = ['v9.0.0']; os.environ.pop('NO_UPDATE_NOTIFIER', None)
+def fake(url): asked.append(url); return json.dumps({'tag_name': tag[0]})
+brain.fetch = fake; brain.look(); brain.look(); assert len(asked) == 1               # 하루 한 번만 묻는다
+assert 'v9.0.0' in brain.news('d1') and not brain.news('d1') and brain.news('d2')  # 하루 한 번만 알린다
+os.environ['NO_UPDATE_NOTIFIER'] = '1'; brain.look(time.time() + 90000); assert len(asked) == 1 and not brain.news('d3'); del os.environ['NO_UPDATE_NOTIFIER']
+for i, t in enumerate(('v' + brain.VERSION, 'v0.0.1', 'v9.0.0 rm')): tag[0] = t; brain.look(time.time() + 90000 * (i + 1)); assert not brain.news('d4'), t
+assert len(asked) == 4
+def down(url): raise OSError
+brain.fetch = down; brain.look(time.time() + 900000)                             # 인터넷이 없어도 조용히 지나간다
 print('OK')
