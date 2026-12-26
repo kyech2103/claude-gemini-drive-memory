@@ -4,7 +4,7 @@ recall : UserPromptSubmit 훅. 질문과 맞는 기억만 골라 넣는다
 """
 import collections, datetime, glob, html, json, math, os, re, sys, time, urllib.request, zipfile
 
-VERSION = '1.0.1'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
+VERSION = '1.1.0'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
 REPO = 'kyech2103/claude-gemini-drive-memory'
 
 HOME = os.path.expanduser('~')
@@ -128,19 +128,31 @@ def read_takeout(path):  # {대화: [[id, 시각, 요청, 답변]]}
 def cut(s, n):  # 앞(결론)과 끝(다음 할 일)을 남긴다
     return s if len(s) <= n else s[:n * 2 // 3] + '\n…(중략)…\n' + s[-n // 3:]
 
-def write(turns, src, sid, mt):
+def day(t): return (t - datetime.timedelta(hours=4)).date()  # 하루는 새벽 4시에 바뀐다. 화요일 5시 정제가 읽을 파일을 그 전에 닫아 둔다
+
+def today_file(src, sid, now):  # 이 대화를 오늘 이미 저장한 파일. 정제가 archive로 가져간 파일에는 덧붙이지 않는다
+    for p in sorted(glob.glob(f'{B}/inbox/MEM_*-auto-{sid}.md'), reverse=True):
+        key = os.path.basename(p)[4:-3]
+        t = datetime.datetime.strptime(key[:13], '%Y%m%d-%H%M').replace(tzinfo=KST)
+        if t.hour in (4, 5): continue  # 정제가 읽는 중일 수 있어 덧붙이지 않는다
+        if day(t) == day(datetime.datetime.fromtimestamp(now, KST)) and not glob.glob(f'{B}/archive/{key}.*') and read(p).startswith(f'v:1|source:{src}|'): return p
+
+def write(turns, src, sid, mt, now):
     new = [t for t in turns if t[3]]
-    if sum(len(t[3]) for t in new) < MIN_ANSWER: return []
+    if not new: return []
+    dest = today_file(src, sid, now)
+    if not dest and sum(len(t[3]) for t in new) < MIN_ANSWER: return []
     ts = turns[-1][1]  # 파일 시각은 동기화·백업 때 한꺼번에 바뀐 적이 있어 대화 안의 시각을 쓴다
     end = datetime.datetime.fromisoformat(ts.replace('Z', '+00:00')).astimezone(KST) if ts else datetime.datetime.fromtimestamp(mt, KST)
     key = f'{end:%Y%m%d-%H%M}-auto-{sid}'
-    out = [f'v:1|source:{src}|key:{key}|date:{end:%Y-%m-%d}']
+    out = [] if dest else [f'v:1|source:{src}|key:{key}|date:{end:%Y-%m-%d}']
+    first = len(re.findall(r'^## \d+\. .*\n요청: ', read(dest), re.M)) + 1 if dest else 1
     pw = passwords('\n'.join(t[2] + '\n' + t[3] for t in new))
-    for i, (_, _, ask, ans) in enumerate(new, 1):
+    for i, (_, _, ask, ans) in enumerate(new, first):
         ask, ans = clean(ask, pw), clean(ans, pw)  # 자르기 전에 지워야 잘린 키가 남지 않는다
         out += [f'## {i}. {" ".join(ask.split())[:40]}', '요청: ' + cut(ask, ASK_MAX), '결과: ' + cut(ans, ANSWER_MAX)]
-    dest = f'{B}/inbox/MEM_{key}.md'
-    with open(dest, 'w', encoding='utf-8', newline='\n') as f: f.write('\n'.join(out) + '\n')
+    mode, dest = ('a', dest) if dest else ('w', f'{B}/inbox/MEM_{key}.md')
+    with open(dest, mode, encoding='utf-8', newline='\n') as f: f.write('\n'.join(out) + '\n')
     return [dest]
 
 def capture(now=None):
@@ -151,7 +163,7 @@ def capture(now=None):
     for mt, p, src, rd, sid in sorted(paths, key=lambda x: x[0]):
         if now - mt < IDLE or st['files'].get(p) == mt: continue
         turns = [t for t in rd(p) if t[0] not in seen and (not t[1] or t[1] >= SINCE)]   # 포크·이어하기가 복사한 옛 대화는 여기서 빠진다
-        wrote += write(turns, src, sid(p), mt)
+        wrote += write(turns, src, sid(p), mt, now)
         seen.update(t[0] for t in turns); st['files'][p] = mt; st['seen'] = sorted(seen)
         save(STATE, st)  # 파일마다 기록해야 중간에 끊겨도 두 번 저장하지 않는다
     for p in glob.glob(TAKEOUT + '/*.zip'):
@@ -163,7 +175,7 @@ def capture(now=None):
         if not chats: problems.append(f'{os.path.basename(p)}: Gemini JSON 없음')
         for sid, turns in chats.items():
             turns = [t for t in turns if t[0] not in seen and t[1] >= SINCE]
-            if turns: wrote += write(turns, 'gemini-app', sid, mt)
+            if turns: wrote += write(turns, 'gemini-app', sid, mt, now)
             seen.update(t[0] for t in turns); st['seen'] = sorted(seen); save(STATE, st)
         st['files'][p] = mt; save(STATE, st)
     return wrote

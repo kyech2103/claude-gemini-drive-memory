@@ -4,6 +4,7 @@ T = tempfile.mkdtemp(); os.environ['BRAIN_STATE'] = T; os.environ['BRAIN_DIR'] =
 for d in ('inbox', 'archive', 'mem'): os.makedirs(f'{T}/b/{d}')
 os.environ['BRAIN_TAKEOUT'] = T + '/tk'; os.makedirs(T + '/tk')
 import brain, zipfile
+brain.SINCE = ''  # 예시 날짜가 저장 시작일보다 옛날이어도 시험할 수 있게 한다
 P = T + '/p/x'; os.makedirs(P); brain.SOURCES = [('claude-code', T + '/p/*/*.jsonl', brain.read_claude, lambda p: os.path.basename(p)[:8])]
 def w(n, *r, mode='w'):
     with open(f'{P}/{n}.jsonl', mode, encoding='utf-8') as f:
@@ -47,4 +48,39 @@ assert len(asked) == 4
 def down(url): raise OSError
 brain.fetch = down; brain.look(time.time() + 900000)                             # 인터넷이 없으면 조용히 지나가고, 다음에 다시 묻는다
 tag[0] = 'v9.0.0'; brain.fetch = fake; brain.look(time.time() + 900900); assert len(asked) == 5 and brain.news('d5')
+# ---------- 한 대화는 하루 파일 하나 ----------
+import datetime as D, glob, re
+P = T + '/day/x'; os.makedirs(P); brain.SOURCES = [('claude-code', T + '/day/*/*.jsonl', brain.read_claude, lambda p: os.path.basename(p)[:8])]   # 위 시험의 대화와 섞이지 않게 한다
+def at(s): return D.datetime.strptime(s, '%Y-%m-%d %H:%M').replace(tzinfo=brain.KST)
+def talk(sid, n, when, ans=None, folder=P):
+    t = at(when); u = t.astimezone(D.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z'); f = f'{folder}/{sid}.jsonl'
+    with open(f, 'a', encoding='utf-8') as o:
+        for k, s in (('user', f'질문{n}번'), ('assistant', ans or f'답변{n}번 ' + LONG)): o.write(json.dumps({'uuid': f'{sid}{n}{k}', 'type': k, 'timestamp': u, 'message': {'content': s}}) + '\n')
+    os.utime(f, (t.timestamp(),) * 2)
+def cap(when): return [os.path.basename(p) for p in brain.capture(at(when).timestamp())]
+def files(sid): return sorted(os.path.basename(p) for p in glob.glob(f'{T}/b/inbox/*-auto-{sid}.md'))
+def body(f): return brain.read(f'{T}/b/inbox/{f}')
+def heads(f): return re.findall(r'^## (\d+)\. 질문(\d+)번', body(f), re.M)
+
+A = 'MEM_20270104-1400-auto-e1e1e1e1.md'                                         # 2027-01-04는 월요일
+talk('e1e1e1e1', 1, '2027-01-04 14:00', '## 1. 답변 안의 제목\n' + LONG); assert cap('2027-01-04 14:10') == [] and cap('2027-01-04 14:31') == [A]
+talk('e1e1e1e1', 2, '2027-01-04 18:00'); assert cap('2027-01-04 18:31') == [A]   # 쉬었다 이어 해도 같은 파일
+talk('e1e1e1e1', 3, '2027-01-04 19:30', '짧은 답'); assert cap('2027-01-04 20:01') == [A] and '짧은 답' in body(A)
+talk('e1e1e1e1', 4, '2027-01-05 02:30'); assert cap('2027-01-05 03:01') == [A]   # 자정을 넘겨도 같은 파일
+assert heads(A) == [(str(i), str(i)) for i in (1, 2, 3, 4)] and body(A).count('v:1|') == 1 and cap('2027-01-05 03:16') == []
+done = body(A); talk('e1e1e1e1', 5, '2027-01-05 03:40'); k = cap('2027-01-05 04:15')
+assert k == ['MEM_20270105-0340-auto-e1e1e1e1.md'] and body(A) == done                  # 4시가 지나면 어제 파일은 그대로
+talk('e1e1e1e1', 6, '2027-01-05 04:20'); k = cap('2027-01-05 04:51'); assert k == ['MEM_20270105-0420-auto-e1e1e1e1.md']
+talk('e1e1e1e1', 7, '2027-01-05 04:55'); k = cap('2027-01-05 05:26'); assert k == ['MEM_20270105-0455-auto-e1e1e1e1.md']   # 정제 시간대 파일에는 덧붙이지 않는다
+talk('e1e1e1e1', 8, '2027-01-05 10:00'); talk('e1e1e1e1', 9, '2027-01-05 11:00'); assert cap('2027-01-05 11:31') == ['MEM_20270105-1100-auto-e1e1e1e1.md']
+talk('e1e1e1e1', 10, '2027-01-05 13:00'); assert cap('2027-01-05 13:31') == ['MEM_20270105-1100-auto-e1e1e1e1.md']
+every = ''.join(body(f) for f in files('e1e1e1e1')); assert [every.count(f'요청: 질문{i}번\n') for i in range(1, 11)] == [1] * 10   # 빠짐도 겹침도 없다
+
+talk('f2f2f2f2', 1, '2027-01-06 21:00'); assert cap('2027-01-06 21:31') == ['MEM_20270106-2100-auto-f2f2f2f2.md']
+talk('f2f2f2f2', 2, '2027-01-06 23:50'); assert cap('2027-01-07 19:00') == ['MEM_20270106-2350-auto-f2f2f2f2.md']   # 바로 껐다가 다음 날 켠 경우
+talk('f2f2f2f2', 3, '2027-01-07 19:10'); assert cap('2027-01-07 19:41') == ['MEM_20270107-1910-auto-f2f2f2f2.md']
+open(f'{T}/b/archive/20270107-1910-auto-f2f2f2f2.20270107104100.md', 'w').close()
+talk('f2f2f2f2', 4, '2027-01-07 21:00'); assert cap('2027-01-07 21:31') == ['MEM_20270107-2100-auto-f2f2f2f2.md']   # 이미 정제된 파일에는 덧붙이지 않는다
+P2 = T + '/q/x'; os.makedirs(P2); brain.SOURCES.append(('antigravity', T + '/q/*/*.jsonl', brain.read_claude, lambda p: os.path.basename(p)[:8]))
+talk('f2f2f2f2', 5, '2027-01-07 22:00', folder=P2); k = cap('2027-01-07 22:31'); assert k == ['MEM_20270107-2200-auto-f2f2f2f2.md'] and 'antigravity' in body(k[0])
 print('OK')
