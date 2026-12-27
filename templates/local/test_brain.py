@@ -1,5 +1,5 @@
 """python test_brain.py : 임시 폴더에서 저장·중복 제거·비밀 제거·회상을 확인한다"""
-import json, os, sys, tempfile, time
+import glob, json, os, sys, tempfile, time
 T = tempfile.mkdtemp(); os.environ['BRAIN_STATE'] = T; os.environ['BRAIN_DIR'] = T + '/b'
 for d in ('inbox', 'archive', 'mem'): os.makedirs(f'{T}/b/{d}')
 os.environ['BRAIN_TAKEOUT'] = T + '/tk'; os.makedirs(T + '/tk')
@@ -48,6 +48,38 @@ assert len(asked) == 4
 def down(url): raise OSError
 brain.fetch = down; brain.look(time.time() + 900000)                             # 인터넷이 없으면 조용히 지나가고, 다음에 다시 묻는다
 tag[0] = 'v9.0.0'; brain.fetch = fake; brain.look(time.time() + 900900); assert len(asked) == 5 and brain.news('d5')
+# ---------- 찾기: 정리된 주제 + 아직 정리 전인 대화 ----------
+def mem(n, al, up, state, log=''): open(f'{T}/b/mem/{n}.md', 'w', encoding='utf-8').write(f'---\naliases: [{al}]\nupdated: {up}\n---\n# STATE\n{state}\n# LOG\n{log}\n')
+for i in range(12): mem(f'etc-{i}', f'기타{i}번 주제', '2026-11-01', f'결론: 다른 이야기 {i} 공통으로 나오는 문장입니다.')
+mem('life-doorlock', '도어락, 게이트맨', '2026-12-01', '결론: 현관 디지털 도어락은 게이트맨 모델로 결정했습니다.', '2026-12-01|20261201-0900-a1||현관 도어락 설치비 5만원, 현관 두께 확인')
+def inbox(key, ask, ans): open(f'{T}/b/inbox/MEM_{key}.md', 'w', encoding='utf-8').write(f'v:1|source:claude-code|key:{key}|date:2026-12-20\n## 1. {ask[:40]}\n요청: {ask}\n결과: {ans}\n')
+inbox('20261220-0900-auto-abab1212', '거실 커튼 레일 길이 정하기', '커튼 레일은 3.2미터로 주문했습니다. ' + '커튼 레일 길이와 브래킷 위치를 재었습니다. ' * 5)
+inbox('20261219-0900-auto-cdcd3434', '욕실 선반 정하기', '이미 정제된 대화입니다. ' * 10); open(f'{T}/b/archive/20261219-0900-auto-cdcd3434.1.md', 'w').close()
+open(f'{T}/b/_status.md', 'w', encoding='utf-8').write('v:1|run:2020-01-01T00:00:00Z|result:ok\n')
+o = brain.find('현관 도어락 설치비'); assert '[[life-doorlock]]' in o and '5만원' in o and o.startswith('주의: 마지막 정리가') and '커튼' not in o, o
+o = brain.find('거실 커튼 레일'); assert '3.2미터' in o and '20261220-0900-auto-abab1212' in o and '도어락' not in o, o
+assert '이미 정제된' not in brain.find('욕실 선반'), brain.find('욕실 선반')
+assert brain.find('zzzz').startswith('기록 없음')
+t, n = brain.recall('거실 커튼 레일 길이 얼마였지 커튼 브래킷 위치'); assert '3.2미터' in t and n == ['+20261220-0900-auto-abab1212'], (t, n)
+assert not brain.recall('거실 커튼 레일 길이 얼마였지 커튼 브래킷 위치', me='abab1212-0000')[0]     # 지금 대화 자신은 다시 알려 주지 않는다
+inbox('efef5678-1111-2222', '베란다 화분 물주기 간격 정하기', '베란다 화분은 일주일에 한 번 물을 주기로 했습니다. ' + '화분 흙 마름 상태를 확인했습니다. ' * 5)
+brain.build()
+assert not brain.recall('베란다 화분 물주기 간격 얼마였지 화분 흙 마름', me='efef5678-1111-2222')[0]  # /sss-local 수동 저장 키도 제외한다
+docs = [[f't{i}', '', '결론', [], {'공통': 30}, []] for i in range(20)] + [['life-lock', '2026-12-01', '결론: 게이트맨 모델로 정했습니다.', [], {k: 9 for k in brain.tok('현관 디지털 도어락 게이트맨')}, []]]
+brain.save(brain.INDEX, docs); t, n = brain.recall('현관 디지털 도어락 말고 자동차 타이어 공기압 겨울철 적정 수치 궁금해')
+assert n in ([], ['?life-lock']) and len(t) < 500, (n, t)                          # 확신이 낮으면 전문을 넣지 않는다
+mk = lambda n, words, f: [n, '2026-12-01', f'결론: {n} 결론입니다. 자세한 내용은 기록에 있습니다.', [], {k: f for k in brain.tok(words)}, []]
+brain.save(brain.INDEX, docs[:20] + [mk('door-a', '현관 디지털 도어락 건전지 교체', 9), mk('door-b', '현관 디지털 도어락 문의', 3)])
+q = '현관 디지털 도어락 건전지 교체 언제 했지'; t, n = brain.recall(q)
+assert n[0] == 'door-a' and '~door-b' in n and '다른 후보: [[door-b]]' in t and not any('t1' in x for x in n), (n, t)  # 둘째 이하는 이름만, 관계없는 주제는 빼고
+assert not brain.recall(q, n)[0]                                                     # 한 번 알린 것은 되풀이하지 않는다
+import shutil
+for p in glob.glob(T + '/b/mem/*') + glob.glob(T + '/b/inbox/*') + glob.glob(T + '/b/archive/*'): os.remove(p)
+for i in range(10): inbox(f'20261221-08{i:02d}-auto-0000{i:04d}', f'기타 잡담 {i}', f'다른 이야기 {i} 내용입니다. ' * 10)
+inbox('20261221-0900-auto-9999aaaa', '주방 조명 색온도 고르기', '주방 조명은 주백색 4000K로 정했습니다. ' + '조명 밝기와 색온도를 비교했습니다. ' * 5)
+brain.save(brain.INDEX, []); brain.save(brain.RECENT, [])
+assert '4000K' in brain.find('주방 조명 색온도')                                    # mem/이 비어 있어도 RECENT를 갱신하고 ZeroDivisionError 없이 찾는다
+for p in glob.glob(T + '/b/inbox/*'): os.remove(p)
 # ---------- 한 대화는 하루 파일 하나 ----------
 import datetime as D, glob, re
 P = T + '/day/x'; os.makedirs(P); brain.SOURCES = [('claude-code', T + '/day/*/*.jsonl', brain.read_claude, lambda p: os.path.basename(p)[:8])]   # 위 시험의 대화와 섞이지 않게 한다
