@@ -43,8 +43,9 @@ Needs Python 3.12+. No LLM calls, no packages. ~/.claude/brain exists → stop a
 2. Run `python brain.py sync` every 15 minutes, with absolute paths:
    - Windows: Register-ScheduledTask AI-Brain-sync with pythonw.exe, arguments `-X utf8 <path>/brain.py sync`, a trigger repeating every 15 minutes, StartWhenAvailable, AllowStartIfOnBatteries, MultipleInstances IgnoreNew.
    - macOS/Linux: a crontab line `*/15 * * * * <python3> <path>/brain.py sync`.
-3. Run the job once: last_run.txt must end with ok.
-4. Gemini chats: tell the user how to request a Google Takeout export (README, "Gemini 대화 모으기"). Optional: they can paste out/local/gemini_daily_prompt.txt into Gemini > 예약, daily at 3 AM; it covers task-mode chats only.
+3. Another PC already runs this job on the same Drive → create an empty file ~/.claude/brain/no-takeout here, so only one PC imports Google Takeout.
+4. Run the job once: last_run.txt must end with ok.
+5. Gemini chats: tell the user how to request a Google Takeout export (README, "Gemini 대화 모으기"). Optional: they can paste out/local/gemini_daily_prompt.txt into Gemini > 예약, daily at 3 AM; it covers task-mode chats only.
 
 ## 4. GitHub repo
 1. `bash repo/test/verify_test.sh` must pass.

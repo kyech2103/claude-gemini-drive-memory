@@ -4,7 +4,7 @@ find : 질문이나 핵심어로 기억을 한 번에 찾는다 (/hhh가 쓴다)
 """
 import collections, datetime, glob, html, json, math, os, re, sys, time, urllib.request, zipfile
 
-VERSION = '1.3.0'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
+VERSION = '1.3.1'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
 REPO = 'kyech2103/claude-gemini-drive-memory'
 
 HOME = os.path.expanduser('~')
@@ -95,7 +95,8 @@ SOURCES = [
 ]
 
 # ---------- Google Takeout: '내 활동 > Gemini 앱' JSON이 든 zip ----------
-TAKEOUT = os.environ.get('BRAIN_TAKEOUT') or HERE + '/no-takeout'  # 데스크톱: Takeout은 노트북만 처리한다(두 PC가 같이 하면 중복 저장)
+TAKEOUT = os.environ.get('BRAIN_TAKEOUT') or os.path.dirname(B) + '/Takeout'
+NO_TAKEOUT = HERE + '/no-takeout'  # 이 빈 파일이 있으면 가져오지 않는다. 같은 Drive를 쓰는 PC가 여러 대면 한 대만 가져와야 중복이 없다
 problems = []
 SKIP = ('라이브 프롬프트', '<Automated', 'Live Prompt', '[AI 브레인 자동 저장]')
 
@@ -106,6 +107,7 @@ def plain(h):
 def read_takeout(path):  # {대화: [[id, 시각, 요청, 답변]]}
     items = []
     with zipfile.ZipFile(path) as z:
+        if all(n.endswith('archive_browser.html') for n in z.namelist()): return None  # 목차만 든 파일
         for n in z.namelist():
             if n.endswith('.json'):
                 d = json.loads(z.read(n).decode('utf-8-sig'))
@@ -113,15 +115,19 @@ def read_takeout(path):  # {대화: [[id, 시각, 요청, 답변]]}
     chats, last, cur = collections.defaultdict(list), None, ''
     for x in sorted(items, key=lambda x: x['time']):
         ask = re.sub(r'^Prompted\s+|\s*항목을 검색함$', '', x.get('title', '').strip())
-        ans = plain('\n'.join(h.get('html', '') for h in x.get('safeHtmlItem') or []))
-        if not ans or ask.startswith(SKIP): continue
+        parts = [plain(h.get('html', '')) for h in x.get('safeHtmlItem') or []]; ans = '\n'.join(parts)
         t = datetime.datetime.fromisoformat(x['time'].replace('Z', '+00:00'))
         if last is None or (t - last).total_seconds() > IDLE: cur = f'{t:%m%d%H%M}'  # 링크가 없으면 30분 간격으로 대화를 나눈다
         last = t
-        m = re.search(r'gemini\.google\.com/(?:u/\d+/)?app/(\w+)', json.dumps(x))
-        turns = chats[m[1][:8] if m else cur]
-        if re.match(r'[@/]sss\b', ask): turns[:] = [t[:3] + [''] for t in turns]; continue
-        turns.append(['gemini:' + x['time'], x['time'], ask, ans])
+        # 같은 문장을 여러 채팅에 보내면 Takeout이 링크 여러 개가 달린 항목 하나로 합친다
+        ids = list(dict.fromkeys(m[:8] for m in re.findall(r'gemini\.google\.com/(?:u/\d+/)?app/(\w+)', json.dumps(x.get('details') or x.get('titleUrl') or '')))) or [cur]
+        if re.search(r'^\s*[@/]sss\b|[@/]sss\s*$', ask) or (re.search(r'[@/]sss\b', ask) and 'MEM_' in ans):
+            for i in ids: chats[i] = [t[:3] + [''] for t in chats[i]]  # 직접 저장한 구간
+            continue
+        if ask.startswith(SKIP): continue
+        for n, i in enumerate(ids):
+            a = parts[n] if len(parts) == len(ids) else ans if n == 0 else ''
+            if a: chats[i].append([f'gemini:{i}:{x["time"]}', x['time'], ask, a])
     return chats
 
 def cut(s, n):  # 앞(결론)과 끝(다음 할 일)을 남긴다
@@ -165,15 +171,15 @@ def capture(now=None):
         wrote += write(turns, src, sid(p), mt, now)
         seen.update(t[0] for t in turns); st['files'][p] = mt; st['seen'] = sorted(seen)
         save(STATE, st)  # 파일마다 기록해야 중간에 끊겨도 두 번 저장하지 않는다
-    for p in glob.glob(TAKEOUT + '/*.zip'):
+    for p in [] if os.path.exists(NO_TAKEOUT) else glob.glob(TAKEOUT + '/*.zip'):
         mt = os.path.getmtime(p)
         if st['files'].get(p) == mt: continue
         try: chats = read_takeout(p)
         except Exception as e:  # 받는 중이거나 형식이 바뀐 파일이 다른 저장까지 막지 않게 한다
             problems.append(f'{os.path.basename(p)}: {type(e).__name__} {e}'); continue
-        if not chats: problems.append(f'{os.path.basename(p)}: Gemini JSON 없음')
-        for sid, turns in chats.items():
-            turns = [t for t in turns if t[0] not in seen and t[1] >= SINCE]
+        if chats == {}: problems.append(f'{os.path.basename(p)}: Gemini JSON 없음')
+        for sid, turns in (chats or {}).items():
+            turns = [t for t in turns if t[0] not in seen and 'gemini:' + t[1] not in seen and t[1] >= SINCE]  # 뒤쪽은 v1.3.0까지 쓰던 번호
             if turns: wrote += write(turns, 'gemini-app', sid, mt, now)
             seen.update(t[0] for t in turns); st['seen'] = sorted(seen); save(STATE, st)
         st['files'][p] = mt; save(STATE, st)

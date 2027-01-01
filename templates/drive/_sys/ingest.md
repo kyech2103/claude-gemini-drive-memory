@@ -21,17 +21,17 @@ rules:
 
 ## 1. Normalize (ALL odd input is handled here; never branch on the source app)
 1. Targets: files in inbox whose title starts with MEM_ (search parentId = inbox ID until no nextPageToken remains, never all of Drive: folders shared from other accounts hold the originals of files already in inbox).
-2. Read each as text → save to work/in/<fileId>.txt (Google Docs too). Note each file's createdTime.
+2. Note each file's createdTime and its archive title = <filename key>.<createdTime in UTC as YYYYMMDDHHMMSS>.md (filename key = title without "MEM_", a trailing " (n)" and ".md"). Archive already has that title → skip the file: it was already processed. A file whose key already has OTHER archive files is a later save of that conversation (new episodes): process it normally; 2-b drops what is already there. Read the rest as text → save to work/in/<fileId>.txt (Google Docs too).
 3. Get key and v from line 1. Broken header → take key from the filename MEM_<key>. Still none → hold.
 4. v != 1 → hold and count it under versions.
    - A key containing "-auto-" is a machine capture: 요청/결과 are the raw user message and the AI's last answer, holding only what is new since the previous capture. Nothing worth keeping (setup chatter, dead ends, facts git already records) → archive it with no mem lines. Never copy a secret that slipped through.
-5. Empty text → nothing to merge; trash it in step 5. Any text at all → process it (episodes, old fact lines or free text are all fine).
-6. Group by key, sorted by createdTime. Each input holds the whole session, so the newest one is enough; read an older input or archive/<key>.* only for episodes the newest lacks (cut by compaction).
+5. Empty text → nothing to merge; trash it in step 6. Any text at all → process it (episodes, old fact lines or free text are all fine).
+6. Group by key, sorted by createdTime. Then merge groups with the same source and date whose episode 1 asks the same question (wording may differ) into one group under the earliest key; one key whose inputs have different episode 1 questions is split into separate groups. List each merge in _status as `- dup: <kept key> = <merged key>`. Each input holds the whole session, so the newest one is enough; read an older input or archive/<key>.* only for episodes the newest lacks (cut by compaction).
 
 ## 2. Per key (finish one key completely before the next; this order is the safety mechanism)
-a. Extract facts from those inputs into line grammar (date = the header's date; broken header → the input's createdTime as a KST date; key field = this key): at least one line per episode, from 수행/결과/반응 as much as from 요청: decisions (D), lessons from failures (L), results and facts. Keep names, model and part numbers, figures, tools and links exactly as written. Skip only an episode that repeats another.
+a. Extract into line grammar (date = the header's date; broken header → the input's createdTime as a KST date; key field = this key) only what a future session would act on: decisions (D), lessons from failures (L), and results needed to redo or compare (figures, commands, model and part numbers, prices, links), exactly as written. Background, explanations and Q&A detail stay in archive. At most 5 lines per key per topic.
 b. Drop facts already present in the target mem LOG (same meaning, even if worded differently).
-c. For each fact pick ONE topic: full-text search mem (aliases included) → prefer an existing file; create a new topic only if none fits.
+c. For each fact pick ONE topic: read index.md, then full-text search mem (aliases included). When unsure, use the existing topic and add the new words to its aliases. Create a new topic only when no existing topic covers the same subject, and list it in _status as `- new: <topic> <- <why none fits>`.
 d. For each topic, update mem/<topic>.md (step 3 write):
    - read the existing file → work/old/<topic>.md
    - LOG = existing LOG + new facts (date order).
@@ -39,7 +39,8 @@ d. For each topic, update mem/<topic>.md (step 3 write):
    - STATE: overwrite with the new information (≤ 15 lines). On conflict the newest date wins; record the conflict as an untyped LOG line.
    - aliases, tags = existing ∪ new synonyms. updated = the newest LOG date.
    - check: bash verify.sh mem <new> <old> [<sealed>]
-e. After all topics: move each input file into archive and rename it in the same call (update_file parentId=archive, title=<key>.<input createdTime as YYYYMMDDHHMMSS>.md). The moved file itself is the archive: never re-type its content.
+e. After all topics: move each input file into archive and rename it in the same call (update_file parentId=archive, title=<its archive title from 1-2>). The moved file itself is the archive: never re-type its content.
+   - Move not allowed (files made by Gemini or Apps Script can be read-only to the connector even though the user owns them) → copy_file it into archive with that title and leave the original in inbox. This is normal, not a hold: 1-2 skips it next time.
 f. Add this key's new D/L lines to the run list.
 - Interrupted before e → inputs stay in inbox and are redone next run; step b prevents duplicates.
 - Process every key in this run. Only an exhausted quota may leave keys in inbox for next week; volume is not a reason to stop.
@@ -65,7 +66,7 @@ f. Add this key's new D/L lines to the run list.
 - check: bash verify.sh me <new>. Replace-write.
 
 ## 6. Finish
-1. Trash empty inputs (1.5).
+1. Trash empty inputs (1-5); trash not allowed → copy as in 2-e.
 2. Replace-write _status.md: run time, result, processed/held/backlog, version counts, held/error list.
 
 ## Never

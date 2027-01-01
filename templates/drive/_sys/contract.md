@@ -35,7 +35,7 @@ v:1|source:claude-app|key:20261102-1430-claude-k3x|date:2026-11-02
 반응: 해결 확인, 다음은 애플 로그인(미착수)
 
 ## archive/<key>.<YYYYMMDDHHMMSS>.md
-- The processed input file itself, moved here and renamed (timestamp = its createdTime). Never merged, never changed.
+- The processed input file itself, moved here and renamed, or a byte copy when the move is not allowed (key = from the input's filename, timestamp = its createdTime in UTC). Never merged, never changed.
 - It keeps its original type: a Google Doc stays a Google Doc (locally a .gdoc that only the Drive connector can read).
 
 ## Line grammar (mem LOG and me.md only)
@@ -58,7 +58,8 @@ updated: <newest LOG date, YYYY-MM-DD>
 <line grammar, date order>
 - 결론, 미해결, 방법, 산출물, rel are literal keys. Keep them as written.
 - <topic>: <domain>-<subject>, lowercase ascii letters/digits/hyphens. Korean names and synonyms go in aliases.
-- domain: reuse an existing one first (code, career, health, money, life, ...).
+- A topic is a subject the user will come back to (a product, project, goal or decision area), not a single question. Name it by that subject.
+- domain: reuse an existing one first (code = the user's own projects and tools they build, ai = AI services, plans, subscriptions and news, career, health, money, life, ...).
 - STATE ≤ 15 lines (overwrite). LOG ≤ 30 lines (append only); overflow gets sealed. The full flow stays in archive.
 
 ## mem/old/<topic>.<YYYYMMDD>.md (sealed, never changed)
