@@ -32,7 +32,17 @@ i1 = item('2026-12-21T01:00:00.1Z', '깡통차 추천 항목을 검색함', '아
 i3 = item('2026-12-22T01:00:00.1Z', '보험료는? 항목을 검색함', '90만원 ' + LONG); i4 = item('2026-12-22T02:00:00.1Z', '라이브 프롬프트 <Automated', LONG, 'zzz')
 tz('a', i2, i1); assert brain.capture() == []                                    # @sss로 저장한 챗은 제외
 tz('b', i4, i3, i2, i1); k = brain.capture(); assert len(k) == 1 and '보험료' in brain.read(k[0]) and '아반떼' not in brain.read(k[0]), k
+i5 = item('2026-12-23T01:00:00.1Z', '첫 챗 항목을 검색함', LONG, 'chat1111'); i6 = item('2026-12-23T01:01:00.1Z', '둘째 챗 항목을 검색함', LONG, 'chat2222')
+i7 = item('2026-12-23T01:02:00.1Z', '좋네. @sss 항목을 검색함', ''); i7['details'] = [{'url': 'https://gemini.google.com/app/chat1111'}, {'url': 'https://gemini.google.com/app/chat2222?target=agent'}]
+tz('d', i7, i6, i5); assert brain.capture() == []                                # 여러 채팅의 @sss가 한 항목으로 합쳐진 경우
 tz('c', i4, i3, i2, i1); assert brain.capture() == []                            # 매번 전체 기록이 와도 새 것만
+with zipfile.ZipFile(f'{T}/tk/toc.zip', 'w') as z: z.writestr('Takeout/archive_browser.html', '')
+assert brain.capture() == [] and not brain.problems
+i8 = item('2026-12-24T01:00:00.1Z', '옛 번호 항목을 검색함', LONG, 'chat3333'); i9 = item('2026-12-24T03:00:00.1Z', '꺼진 PC 항목을 검색함', LONG, 'chat4444')
+st = brain.load(brain.STATE, {}); st['seen'].append('gemini:2026-12-24T01:00:00.1Z'); brain.save(brain.STATE, st)
+tz('e', i8); assert brain.capture() == []                                        # v1.3.0까지의 번호로 저장한 대화도 다시 저장하지 않는다
+open(brain.NO_TAKEOUT, 'w').close(); tz('f', i9); assert brain.capture() == []    # no-takeout 파일이 있는 PC는 가져오지 않는다
+os.remove(brain.NO_TAKEOUT); assert len(brain.capture()) == 1                     # 지우면 그때 가져온다
 open(f'{T}/tk/broken.zip', 'w').write('x'); assert brain.capture() == [] and brain.problems
 asked = []; tag = ['v9.0.0']; os.environ.pop('NO_UPDATE_NOTIFIER', None)
 def fake(url): asked.append(url); return json.dumps({'tag_name': tag[0]})
