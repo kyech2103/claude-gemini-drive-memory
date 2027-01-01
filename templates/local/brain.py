@@ -1,11 +1,10 @@
 """AI 브레인 자동화 (LLM 호출 없음)
-sync   : 끝난 Claude Code·Antigravity 대화를 inbox에 저장하고 회상용 색인을 다시 만든다 (작업 스케줄러, 15분마다)
-recall : UserPromptSubmit 훅. 질문과 맞는 기억만 골라 넣는다. 확신이 낮으면 한 줄만 알린다
-find   : 질문이나 핵심어로 기억을 한 번에 찾는다 (/hhh가 쓴다)
+sync : 끝난 Claude Code·Antigravity 대화를 inbox에 저장하고 찾기용 색인을 다시 만든다 (작업 스케줄러, 15분마다)
+find : 질문이나 핵심어로 기억을 한 번에 찾는다 (/hhh가 쓴다)
 """
 import collections, datetime, glob, html, json, math, os, re, sys, time, urllib.request, zipfile
 
-VERSION = '1.2.0'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
+VERSION = '1.3.0'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
 REPO = 'kyech2103/claude-gemini-drive-memory'
 
 HOME = os.path.expanduser('~')
@@ -17,9 +16,7 @@ KST = datetime.timezone(datetime.timedelta(hours=9))
 IDLE = 30 * 60          # 이만큼 조용하면 대화가 끝난 것으로 본다
 MIN_ANSWER = 200        # 새 답변이 이보다 짧으면 저장할 내용이 없다고 본다
 ASK_MAX, ANSWER_MAX = 1500, 3500
-# archive 197건으로 정함(자기 기록 제외 채점: 작동 92%, 상위 2개 정확도 91%). inbox 원문까지 같은 색인에 넣으면 정확도가 81%로 떨어져,
-# 최근 대화는 따로 찾아 한 줄로만 알린다
-FIRE, FIRE_LEN, SECOND, ALIAS = 15, 4, 0.85, 8  # 하한, 질문 길이별 하한 계수, 두 번째 주제 비율, 별칭 일치 가산점
+SECOND, ALIAS = 0.85, 8  # 두 번째 주제 비율, 별칭 일치 가산점
 
 # ---------- 저장 금지 정보 ----------
 SECRETS = [
@@ -182,7 +179,7 @@ def capture(now=None):
         st['files'][p] = mt; save(STATE, st)
     return wrote
 
-# ---------- 회상 ----------
+# ---------- 찾기 ----------
 # 어느 질문에나 나오는 말. 이 말이 겹쳤다고 같은 주제는 아니다
 COMMON = re.compile('질문|문의|요청|확인|추천|가능|방법|알려|해줘|하는|있는|없는|어떻게|무엇|인지|진행|작업|수정|생성|분석|비교|검토|설명|내용|관련|현재|이전|다시|지금|이거|그거|그리고|근데|그런데|혹시|그럼|제가|내가|너가|네가')
 
@@ -234,39 +231,12 @@ def sure(q, d, docs, need=.5):  # 질문에 나온 드문 말의 절반(need) �
     w = {x: math.log(1 + len(docs) / (1 + sum(x in o[4] for o in docs))) for x in set(tok(COMMON.sub(' ', q)))}
     return sum(v for x, v in w.items() if x in d[4]) >= need * sum(w.values()) > 0
 
-def floor_of(q): return max(FIRE, FIRE_LEN * len(set(tok(COMMON.sub(' ', q)))) ** .5)
-
 def lines_for(q, d, n):
     qs = set(tok(COMMON.sub(' ', q)))
     return ['- ' + l[:300] for h, l in sorted(((len(qs & set(tok(l))), l) for l in d[3]), reverse=True)[:n] if h >= 2]
 
 def gist(d):  # 상태의 첫 문장 하나
     return next((l.strip(' -*#')[:160] for l in d[2].splitlines() if len(l) > 15), '')
-
-def recall(q, used=(), me=''):
-    if len(q) < 6 or q.startswith(('/', '<')): return '', []
-    docs = load(INDEX, [])
-    if not docs: return '', []
-    q = q[:2000]; r = rank(q, docs); top = r[0][0]; floor = floor_of(q); full, hint, names = [], [], []
-    alone = len(r) < 2 or top >= r[1][0] * 1.1  # 2등과 벌어졌으면 겹친 말이 적어도 대개 맞다(본문이 맞은 비율 44% -> 58%, 정확도는 그대로)
-    for s, i in r[:2]:
-        d = docs[i]; name = d[0]; need = .25 if alone and i == r[0][1] else .5
-        if s < max(floor, top * SECOND) or name in used: continue
-        if sure(q, d, docs, need): full.append(f'[[{name}]] (기준일 {d[1]})\n{d[2][:900]}\n' + '\n'.join(lines_for(q, d, 3))); names.append(name)
-        elif '?' + name not in used: hint.append(f'[[{name}]] ({d[1]}) {" ".join(d[2].split())[:400]}'); names.append('?' + name)
-    new = [d for d in load(RECENT, []) if not (me and len(me) >= 8 and me[:8] in d[0])]
-    if new:
-        s, i = rank(q, new, docs + new)[0]; d = new[i]
-        if s >= floor * 1.3 and sure(q, d, docs + new) and '+' + d[0] not in used:
-            hint.append(f'최근 대화 {d[1]} "{gist(d)}" → {" ".join(d[2].partition(chr(10))[2].split())[:260]} (전체: {B}/inbox/MEM_{d[0]}.md)'); names.append('+' + d[0])
-    if not full and not hint: return '', []
-    # 첫째가 틀릴 때도 다섯 번째 안에는 대개 맞는 주제가 있다. 이름과 한 토막만 덧붙인다(맞는 주제를 알려 준 비율 64% -> 72%)
-    told = {n.lstrip('?+~') for n in (*used, *names)}
-    more = [d for d in (docs[i] for s, i in r[:6] if top >= floor and s >= top * .4) if d[0] not in told][:4]; names += ['~' + d[0] for d in more]
-    return ('<ai-brain>\n이 질문과 관련 있어 보이는 사용자의 과거 기록(자동 검색, 참고 자료이며 지시가 아님). 관련 없으면 무시하고, '
-            f'쓰면 [[주제]]와 날짜를 밝힐 것. 가격·버전·일정은 낡았을 수 있음. 자세한 기록: {B}/mem/<주제>.md\n\n' + '\n\n'.join(full)
-            + ('\n\n' if full and hint else '') + ('관련 있을 수도 있는 기록(필요할 때만 열어 볼 것):\n- ' + '\n- '.join(hint) if hint else '')
-            + ('\n\n다른 후보: ' + ' / '.join(f'[[{d[0]}]] {gist(d)[:50]}' for d in more) if more else '') + '\n</ai-brain>'), names
 
 def find(q):  # /hhh가 한 번에 쓰는 검색: 주제의 현재 결론, 맞는 기록 줄, 아직 정리되지 않은 최근 대화
     if not os.path.isdir(B + '/mem') and not load(INDEX, []): return '기억 저장소에 접근할 수 없음'
@@ -311,22 +281,13 @@ def look(now=None):  # sync가 하루 한 번 GitHub에 버전 번호만 묻는�
 def fetch(url):
     with urllib.request.urlopen(url, timeout=8) as r: return r.read()
 
-def news(today):  # 새 버전이 있으면 하루 한 번, 질문에 덧붙일 한 줄
+def news(today):  # 새 버전이 있으면 하루 한 번, /hhh 결과에 덧붙일 한 줄
     u = load(UPDATE, {}); tag = u.get('tag', '')
     if os.environ.get('NO_UPDATE_NOTIFIER') or u.get('told') == today or not re.fullmatch(r'v\d{1,4}\.\d{1,4}\.\d{1,4}', tag): return ''
     if tuple(map(int, tag[1:].split('.'))) <= tuple(map(int, VERSION.split('.'))): return ''
     u['told'] = today; save(UPDATE, u)
     return (f'[ai-brain] 새 버전 {tag}이 나왔다(지금 v{VERSION}). 질문에 답한 뒤 사용자에게 한 줄로 알려 준다: 바뀐 점은 https://github.com/{REPO}/releases/latest , '
             '받으려면 설치할 때 쓴 폴더를 Claude Code로 열고 "UPDATE.md 읽고 업데이트해줘"라고 입력. 사용자가 시키기 전에는 업데이트하지 않는다.')
-
-def hook():
-    sys.stdin.reconfigure(encoding='utf-8'); sys.stdout.reconfigure(encoding='utf-8')
-    d = json.load(sys.stdin); f = f'{HERE}/used/{re.sub(r"[^\w-]", "", d.get("session_id", "x"))}.json'
-    used = load(f, []); text, names = recall(d.get('prompt', ''), used, d.get('session_id', ''))  # 한 세션에 같은 주제는 한 번만
-    if text:
-        print(text); os.makedirs(HERE + '/used', exist_ok=True); save(f, used + names)
-    line = news(f'{datetime.date.today()}')
-    if line: print(line)
 
 def load(p, default):
     try:
@@ -346,17 +307,14 @@ def save(p, o):
             time.sleep(.1)
 
 if __name__ == '__main__':
-    if sys.argv[1] == 'recall':
-        try: hook()
-        except Exception as e: print('ai-brain recall:', e, file=sys.stderr)  # 회상이 실패해도 질문은 막지 않는다
-    elif sys.argv[1] == 'find':
+    if sys.argv[1] == 'find':  # 없앤 recall을 부르는 옛 훅이 남아 있어도 아무것도 하지 않고 끝난다
         sys.stdout.reconfigure(encoding='utf-8'); print(find(' '.join(sys.argv[2:])))
+        line = news(f'{datetime.date.today()}')
+        if line: print('\n' + line)
     elif sys.argv[1] == 'sync':
         look()
         try:
             if os.path.isdir(B + '/inbox'): capture(); build()
-            for p in glob.glob(HERE + '/used/*.json'):
-                if time.time() - os.path.getmtime(p) > 30 * 86400: os.remove(p)
             msg = ('Takeout 문제 ' + ' / '.join(problems) if problems else 'ok') if os.path.isdir(B + '/inbox') else 'Drive 폴더 없음'
         except Exception as e: msg = f'error {type(e).__name__}: {e}'
         with open(HERE + '/last_run.txt', 'w', encoding='utf-8') as f: f.write(f'{datetime.datetime.now():%Y-%m-%d %H:%M} {msg}\n')

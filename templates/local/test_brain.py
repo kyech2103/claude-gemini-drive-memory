@@ -1,5 +1,5 @@
-"""python test_brain.py : 임시 폴더에서 저장·중복 제거·비밀 제거·회상을 확인한다"""
-import glob, json, os, sys, tempfile, time
+"""python test_brain.py : 임시 폴더에서 저장·중복 제거·비밀 제거·찾기를 확인한다"""
+import glob, json, os, subprocess, sys, tempfile, time
 T = tempfile.mkdtemp(); os.environ['BRAIN_STATE'] = T; os.environ['BRAIN_DIR'] = T + '/b'
 for d in ('inbox', 'archive', 'mem'): os.makedirs(f'{T}/b/{d}')
 os.environ['BRAIN_TAKEOUT'] = T + '/tk'; os.makedirs(T + '/tk')
@@ -25,10 +25,6 @@ for x in ('900101-1234567', '1234-5678-9012-3456', '계좌 110-123-456789', '서
 assert brain.clean('토큰 사용량은 1234개, 버전 2026-12-22') == '토큰 사용량은 1234개, 버전 2026-12-22'
 assert brain.clean('비밀번호 8자 이상, 토큰 12000개') == '비밀번호 8자 이상, 토큰 12000개'
 x = '비밀번호 `48201957`로 연결. 칸에는 기본값 `48201957`이 있음'; assert '48201957' not in brain.clean(x, brain.passwords(x))
-docs = [[f't{i}', '', '결론', ['로그'], {'공통': 30}, []] for i in range(20)] + [['life-doorlock', '2026-12-01', '게이트맨 선택', [], {k: 3 for k in brain.tok('현관 디지털 도어락 게이트맨')}, ['도어락']]]
-brain.save(brain.INDEX, docs)
-assert brain.recall('현관 디지털 도어락 뭐 샀더라')[1] == ['life-doorlock'] and not brain.recall('고마워 이제 됐어')[0]
-assert not brain.recall('현관 디지털 도어락 뭐 샀더라', ['life-doorlock'])[0]
 def item(time, title, ans, url='abc12345ff'): return {'header': 'Gemini 앱', 'title': title, 'time': time, 'titleUrl': 'https://gemini.google.com/app/' + url, 'safeHtmlItem': [{'html': f'<p>{ans}</p>'}]}
 def tz(name, *items):
     with zipfile.ZipFile(f'{T}/tk/{name}.zip', 'w') as z: z.writestr('Takeout/내 활동/Gemini 앱/내활동.json', json.dumps(items))
@@ -60,19 +56,11 @@ o = brain.find('현관 도어락 설치비'); assert '[[life-doorlock]]' in o an
 o = brain.find('거실 커튼 레일'); assert '3.2미터' in o and '20261220-0900-auto-abab1212' in o and '도어락' not in o, o
 assert '이미 정제된' not in brain.find('욕실 선반'), brain.find('욕실 선반')
 assert brain.find('zzzz').startswith('기록 없음')
-t, n = brain.recall('거실 커튼 레일 길이 얼마였지 커튼 브래킷 위치'); assert '3.2미터' in t and n == ['+20261220-0900-auto-abab1212'], (t, n)
-assert not brain.recall('거실 커튼 레일 길이 얼마였지 커튼 브래킷 위치', me='abab1212-0000')[0]     # 지금 대화 자신은 다시 알려 주지 않는다
-inbox('efef5678-1111-2222', '베란다 화분 물주기 간격 정하기', '베란다 화분은 일주일에 한 번 물을 주기로 했습니다. ' + '화분 흙 마름 상태를 확인했습니다. ' * 5)
-brain.build()
-assert not brain.recall('베란다 화분 물주기 간격 얼마였지 화분 흙 마름', me='efef5678-1111-2222')[0]  # /sss-local 수동 저장 키도 제외한다
-docs = [[f't{i}', '', '결론', [], {'공통': 30}, []] for i in range(20)] + [['life-lock', '2026-12-01', '결론: 게이트맨 모델로 정했습니다.', [], {k: 9 for k in brain.tok('현관 디지털 도어락 게이트맨')}, []]]
-brain.save(brain.INDEX, docs); t, n = brain.recall('현관 디지털 도어락 말고 자동차 타이어 공기압 겨울철 적정 수치 궁금해')
-assert n in ([], ['?life-lock']) and len(t) < 500, (n, t)                          # 확신이 낮으면 전문을 넣지 않는다
-mk = lambda n, words, f: [n, '2026-12-01', f'결론: {n} 결론입니다. 자세한 내용은 기록에 있습니다.', [], {k: f for k in brain.tok(words)}, []]
-brain.save(brain.INDEX, docs[:20] + [mk('door-a', '현관 디지털 도어락 건전지 교체', 9), mk('door-b', '현관 디지털 도어락 문의', 3)])
-q = '현관 디지털 도어락 건전지 교체 언제 했지'; t, n = brain.recall(q)
-assert n[0] == 'door-a' and '~door-b' in n and '다른 후보: [[door-b]]' in t and not any('t1' in x for x in n), (n, t)  # 둘째 이하는 이름만, 관계없는 주제는 빼고
-assert not brain.recall(q, n)[0]                                                     # 한 번 알린 것은 되풀이하지 않는다
+def cli(*a): return subprocess.run([sys.executable, '-X', 'utf8', brain.__file__, *a], input='{"session_id":"s","prompt":"현관 도어락 설치비 얼마였지"}', capture_output=True, text=True, encoding='utf-8')
+r = cli('recall'); assert (r.returncode, r.stdout, r.stderr) == (0, '', '') and not os.path.exists(T + '/used'), r   # 옛 훅이 남아 있어도 기억을 넣지 않는다
+brain.save(brain.UPDATE, {'tag': 'v9.0.0', 'at': time.time()})
+o = cli('find', '현관 도어락 설치비').stdout; assert '5만원' in o and 'v9.0.0' in o, o                             # 새 버전은 /hhh 결과 끝에 하루 한 번만
+o = cli('find', '현관 도어락 설치비').stdout; assert '5만원' in o and 'v9.0.0' not in o, o
 import shutil
 for p in glob.glob(T + '/b/mem/*') + glob.glob(T + '/b/inbox/*') + glob.glob(T + '/b/archive/*'): os.remove(p)
 for i in range(10): inbox(f'20261221-08{i:02d}-auto-0000{i:04d}', f'기타 잡담 {i}', f'다른 이야기 {i} 내용입니다. ' * 10)
