@@ -3,7 +3,7 @@
 The user asked you to update an existing install. Talk to them in Korean, in plain words. Work from this folder.
 
 rules:
-- Never touch the user's records: inbox, archive, mem, me.md, index.md, _status.md, and state.json, index.json in ~/.claude/brain.
+- Never touch the user's records: inbox, archive, mem, me.md, index.md, _status.md, and state.json, index.json, recent.json, archive.json in ~/.claude/brain.
 - Never overwrite a file the user changed. Show the difference and ask; when they want both, merge their change into the new file.
 - Back up every file before replacing it. Copy file contents exactly; fill placeholders only with fill.sh.
 - Never share 1_AI_Brain or commit ids.env.

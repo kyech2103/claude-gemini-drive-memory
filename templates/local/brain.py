@@ -4,14 +4,14 @@ find : 질문이나 핵심어로 기억을 한 번에 찾는다 (/hhh가 쓴다)
 """
 import collections, datetime, glob, html, json, math, os, re, sys, time, urllib.request, zipfile
 
-VERSION = '1.3.1'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
+VERSION = '1.4.0'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
 REPO = 'kyech2103/claude-gemini-drive-memory'
 
 HOME = os.path.expanduser('~')
 HERE = os.environ.get('BRAIN_STATE') or os.path.dirname(os.path.abspath(__file__))
 B = os.environ.get('BRAIN_DIR') or '{{BRAIN}}'
 SINCE = '{{SINCE}}'    # 이보다 오래된 대화는 가져오지 않는다
-STATE, INDEX, RECENT, UPDATE = HERE + '/state.json', HERE + '/index.json', HERE + '/recent.json', HERE + '/update.json'
+STATE, INDEX, RECENT, OLD, UPDATE = (f'{HERE}/{n}.json' for n in ('state', 'index', 'recent', 'archive', 'update'))
 KST = datetime.timezone(datetime.timedelta(hours=9))
 IDLE = 30 * 60          # 이만큼 조용하면 대화가 끝난 것으로 본다
 MIN_ANSWER = 200        # 새 답변이 이보다 짧으면 저장할 내용이 없다고 본다
@@ -21,8 +21,10 @@ SECOND, ALIAS = 0.85, 8  # 두 번째 주제 비율, 별칭 일치 가산점
 # ---------- 저장 금지 정보 ----------
 SECRETS = [
     (r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)', '[키 삭제]'),
-    (r'\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AIza[\w-]{30,}|AQ\.[\w-]{20,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|sb_secret_\w+|sbp_\w{20,}|GOCSPX-[\w-]+|ya29\.[\w.-]+|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)', '[키 삭제]'),
+    (r'\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{20,}|npm_\w{30,}|hf_\w{30,}|[sr]k_(?:live|test)_\w{16,}|dop_v1_\w{40,}|AIza[\w-]{30,}|AQ\.[\w-]{20,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|sb_secret_\w+|sbp_\w{20,}|GOCSPX-[\w-]+|ya29\.[\w.-]+|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)', '[키 삭제]'),
     (r'(?i)((?:비밀번호|비번|패스워드|password|passwd|passcode|api[_ -]?key|secret|token|토큰)(?:은|는|이|가|를|을)?[\s"\'`*:=(]{1,6})(?=[^\s"\'`,)]*\d)(?!\d{1,3}(?!\d))(?!\d+(?:개|만|자|회|번|k\b|,\d))[!-~]{4,}', r'\1[삭제]'),
+    (r'(?i)(\bbearer\s+)[\w.~+/=-]{20,}', r'\1[삭제]'),
+    (r'(\b[a-z][a-z0-9+.-]*://[^\s/:@"\'`<>]*:)[^\s/@"\'`<>]+(?=@)', r'\1[삭제]'),  # 주소에 적힌 비밀번호. 예: postgres://아이디:비밀번호@서버
     (r'(?<!\d)\d{6}-?[1-8]\d{6}(?!\d)', '[주민번호 삭제]'),
     (r'(?<!\d)(?:\d{4}[ -]){3}\d{4}(?!\d)', '[카드번호 삭제]'),
     (r'(계좌[^\n\d]{0,20})\d[\d-]{8,}\d', r'\1[삭제]'),
@@ -197,6 +199,20 @@ def tok(s):
 def read(p):
     with open(p, encoding='utf-8', errors='replace') as f: return f.read()
 
+def episodes(s):  # [(요청, 결과)]. 형식이 다른 파일은 통째로 하나
+    eps = [(' '.join(m[1].split()), m[2].strip()) for m in re.finditer(r'^요청: (.*?)\n(?:수행: .*?\n)?결과: (.*?)(?=^## \d+\. .*\n요청: |\Z)', s, re.M | re.S)]
+    return eps or [('', s.partition('\n')[2].strip() if s.startswith('v:1|') else s.strip())]
+
+def build_old(limit):  # 정제가 끝난 원문의 색인. archive는 바뀌지 않으므로 새 파일만 읽는다. 본문은 담지 않고 찾은 뒤에 다시 읽는다
+    had = load(OLD, {}); names = {os.path.basename(p) for p in glob.glob(B + '/archive/*') if p.endswith(('.md', '.txt'))}; t = time.time()
+    if not names: return  # 드라이브가 덜 붙은 상태면 기존 색인을 지킨다
+    new = {n: had[n] for n in names & had.keys()}; left = sorted(names - had.keys(), reverse=True)
+    for n in left:
+        if time.time() - t > limit: break
+        s = read(f'{B}/archive/{n}'); date = re.search(r'date:([\d-]+)', s[:200])
+        new[n] = [date[1] if date else '', [[ask[:60], collections.Counter(tok((ask + ' ') * 2 + ans))] for ask, ans in episodes(s)]]
+    if left or len(new) != len(had): save(OLD, new)
+
 def build():
     docs = []
     for p in glob.glob(B + '/mem/*.md'):
@@ -213,9 +229,8 @@ def build():
         key = os.path.basename(p)[4:-3]
         if key in done: continue
         s = read(p); date = re.search(r'date:([\d-]+)', s[:200])
-        for m in re.finditer(r'^요청: (.*?)\n(?:수행: .*?\n)?결과: (.*?)(?=^## \d+\. .*\n요청: |\Z)', s, re.M | re.S):
-            ask, ans = ' '.join(m[1].split()), m[2].strip()
-            if len(ans) >= 120: new.append([key, date[1] if date else '', ask[:200] + '\n' + ans[:900], [], collections.Counter(tok((ask + ' ') * 2 + ans[:4000])), []])
+        for ask, ans in episodes(s):
+            if len(ans) >= 120: new.append([key, date[1] if date else '', ask[:200] + '\n' + ans[:4000], [], collections.Counter(tok((ask + ' ') * 2 + ans[:4000])), []])
     if os.path.isdir(B + '/inbox'): save(RECENT, new)
 
 def rank(q, docs, pool=None):  # pool: 드문 말인지 잴 때 쓰는 전체 기록. 최근 대화가 몇 개뿐이어도 점수가 무너지지 않는다
@@ -237,9 +252,15 @@ def sure(q, d, docs, need=.5):  # 질문에 나온 드문 말의 절반(need) �
     w = {x: math.log(1 + len(docs) / (1 + sum(x in o[4] for o in docs))) for x in set(tok(COMMON.sub(' ', q)))}
     return sum(v for x, v in w.items() if x in d[4]) >= need * sum(w.values()) > 0
 
-def lines_for(q, d, n):
+def lines_for(q, d, n, need=2):
     qs = set(tok(COMMON.sub(' ', q)))
-    return ['- ' + l[:300] for h, l in sorted(((len(qs & set(tok(l))), l) for l in d[3]), reverse=True)[:n] if h >= 2]
+    return ['- ' + l[:300] for h, l in sorted(((len(qs & set(tok(l))), l) for l in d[3]), reverse=True)[:n] if h >= need]
+
+def spot(q, s, n=600):  # 긴 답변에서 질문의 말이 가장 많이 모인 n자
+    if len(s) <= n: return s
+    qs = set(tok(COMMON.sub(' ', q))); starts = [0] + [m.end() for m in re.finditer(r'\n|[.!?] ', s) if m.end() < len(s) - 40]
+    hits = [len(qs & set(tok(s[i:i + n]))) for i in starts]; same = [i for i, h in zip(starts, hits) if h == max(hits)]
+    i = same[len(same) // 2] if max(hits) else 0; return ('…' if i else '') + s[i:i + n]  # 같은 곳이 여럿이면 가운데. 맨 앞을 고르면 찾던 말 바로 뒤의 답이 잘린다
 
 def gist(d):  # 상태의 첫 문장 하나
     return next((l.strip(' -*#')[:160] for l in d[2].splitlines() if len(l) > 15), '')
@@ -247,9 +268,16 @@ def gist(d):  # 상태의 첫 문장 하나
 def find(q):  # /hhh가 한 번에 쓰는 검색: 주제의 현재 결론, 맞는 기록 줄, 아직 정리되지 않은 최근 대화
     if not os.path.isdir(B + '/mem') and not load(INDEX, []): return '기억 저장소에 접근할 수 없음'
     try:
-        if os.path.isdir(B + '/mem'): build()
+        if os.path.isdir(B + '/mem'): build(); build_old(2)
     except OSError: pass  # 색인을 새로 못 만들면 있던 색인으로 찾는다
     docs, new, out = load(INDEX, []), load(RECENT, []), []
+    past = [[n.split('.')[0], date, [n, i, ask], [], c, []] for n, (date, eps) in load(OLD, {}).items() for i, (ask, c) in enumerate(eps)]; every = docs + new + past
+    span = re.search(r'(\d{4}-\d\d(?:-\d\d)?)(?:~(\d{4}-\d\d(?:-\d\d)?))?', q)
+    if span:  # 날짜나 기간이 있으면 그때의 대화만 본다
+        q = q.replace(span[0], ' '); new, past = ([d for d in x if span[1] <= d[1] <= (span[2] or span[1]) + '~'] for x in (new, past))
+        if not tok(COMMON.sub(' ', q)):
+            days = sorted({d[0]: f'- {d[1]} <{d[0]}> {d[2][2] if isinstance(d[2], list) else d[2].partition(chr(10))[0][:60]}' for d in reversed(new + past)}.values())
+            return f'{span[0]} 대화 {len(days)}개\n' + '\n'.join(days[-40:]) if days else f'기록 없음: {span[0]}'
     try:
         st = read(B + '/_status.md'); run = re.search(r'run:([\d-]+)', st)
         old = (datetime.date.today() - datetime.date.fromisoformat(run[1])).days if run else 99
@@ -260,18 +288,27 @@ def find(q):  # /hhh가 한 번에 쓰는 검색: 주제의 현재 결론, 맞�
     late = []  # 질문의 드문 말이 별로 없는 주제는 짧게, 최근 대화 뒤에 둔다
     for k, (s, d) in enumerate(good):
         if not sure(q, d, docs): late.append(f'[[{d[0]}]] (기준일 {d[1]}, 관련이 약할 수 있음)\n{d[2][:500]}\n' + '\n'.join(lines_for(q, d, 2)))
-        else: out.append(f'[[{d[0]}]] (기준일 {d[1]})\n{d[2][:2500 if k == 0 else 1000]}\n' + '\n'.join(lines_for(q, d, 6 if k == 0 else 3)))
+        else: out.append(f'[[{d[0]}]] (기준일 {d[1]})\n{d[2][:2500 if k == 0 else 1000]}\n' + '\n'.join(lines_for(q, d, 8 if k == 0 else 3, 0 if k == 0 else 2)))
     seen = set()
-    for s, i in rank(q, new, docs + new)[:12] if new else []:
+    for s, i in rank(q, new, every)[:12] if new else []:
         d = new[i]
         if s < 8 or len(seen) == 3: break
         if d[0] in seen: continue
         seen.add(d[0]); ask, _, ans = d[2].partition('\n')
-        out.append(f'최근 대화(정리 전) <{d[0]}> {d[1]}\n요청: {ask}\n결과: {ans[:600]}')
+        out.append(f'최근 대화(정리 전) <{d[0]}> {d[1]}\n요청: {ask}\n결과: {spot(q, ans)}')
+    shown = 0
+    for s, i in rank(q, past, every)[:12]:  # 정제는 대화마다 몇 줄만 남긴다. 그 밖의 세부 사항은 원문에서 찾는다
+        key, date, (n, k, _) = past[i][:3]
+        if s < 5 or shown == 2: break
+        if key in seen: continue
+        try: ask, ans = episodes(read(f'{B}/archive/{n}'))[k]
+        except (OSError, IndexError): continue
+        shown += 1
+        out.append(f'지난 대화 원문 <{key}> {date}\n요청: {ask[:200]}\n결과: {spot(q, ans)}')
     out += late
     rest = [f'{d[0]}: {gist(d)[:80]}' for s, d in r[len(good):len(good) + 5] if s >= r[0][0] * .4] if r else []
     if rest: out.append('다른 후보 주제(필요하면 이름으로 다시 찾기)\n- ' + '\n- '.join(rest))
-    if not good and not seen: return '\n\n'.join(['기록 없음'] + out)
+    if not good and not seen and not shown: return '\n\n'.join(['기록 없음'] + out)
     return '\n\n'.join(out) + f'\n\n더 볼 곳: 주제 전체 {B}/mem/<주제>.md, 원문 {B}/archive/<키>.*, 최근 대화 {B}/inbox/MEM_<키>.md, 취향·조건 {B}/me.md'
 
 # ---------- 새 버전 알림 (끄기: 환경 변수 NO_UPDATE_NOTIFIER=1) ----------
@@ -320,7 +357,7 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'sync':
         look()
         try:
-            if os.path.isdir(B + '/inbox'): capture(); build()
+            if os.path.isdir(B + '/inbox'): capture(); build(); build_old(600)
             msg = ('Takeout 문제 ' + ' / '.join(problems) if problems else 'ok') if os.path.isdir(B + '/inbox') else 'Drive 폴더 없음'
         except Exception as e: msg = f'error {type(e).__name__}: {e}'
         with open(HERE + '/last_run.txt', 'w', encoding='utf-8') as f: f.write(f'{datetime.datetime.now():%Y-%m-%d %H:%M} {msg}\n')

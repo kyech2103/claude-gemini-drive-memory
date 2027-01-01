@@ -21,8 +21,9 @@ w('cccccccc', ('6', 'user', '저장된 질문'), ('7', 'assistant', LONG), ('8',
 assert brain.capture() == []                                                    # /sss로 저장한 구간 제외
 w('dddddddd', ('10', 'user', '진행 중'), ('11', 'assistant', LONG)); os.utime(P + '/dddddddd.jsonl')
 assert brain.capture() == []                                                    # 아직 쓰는 중
-for x in ('900101-1234567', '1234-5678-9012-3456', '계좌 110-123-456789', '서울시 중구 세종대로 110', 'AIza' + 'a' * 35, '비밀번호 `48201957`로 연결', '비밀번호가 `48201957`**로 바뀜', 'password=hunter22'): assert '삭제]' in brain.clean(x), x
+for x in ('900101-1234567', '1234-5678-9012-3456', '계좌 110-123-456789', '서울시 중구 세종대로 110', 'AIza' + 'a' * 35, 'postgres://app:S3cretPw@db.example.com/x', 'redis://:p4ss@localhost', 'Authorization: Bearer ' + 'ab1' * 9, 'npm_' + 'a1' * 18, 'glpat-' + 'x' * 20, 'sk_' + 'live_' + 'a1b2' * 6, '비밀번호 `48201957`로 연결', '비밀번호가 `48201957`**로 바뀜', 'password=hunter22'): assert '삭제]' in brain.clean(x), x
 assert brain.clean('토큰 사용량은 1234개, 버전 2026-12-22') == '토큰 사용량은 1234개, 버전 2026-12-22'
+for x in ('https://example.com:8080/a@b', 'bearer token이 필요합니다', 'git@github.com:a/b.git', 'http://a.com:80 과 메일 b@c.com'): assert brain.clean(x) == x, x
 assert brain.clean('비밀번호 8자 이상, 토큰 12000개') == '비밀번호 8자 이상, 토큰 12000개'
 x = '비밀번호 `48201957`로 연결. 칸에는 기본값 `48201957`이 있음'; assert '48201957' not in brain.clean(x, brain.passwords(x))
 def item(time, title, ans, url='abc12345ff'): return {'header': 'Gemini 앱', 'title': title, 'time': time, 'titleUrl': 'https://gemini.google.com/app/' + url, 'safeHtmlItem': [{'html': f'<p>{ans}</p>'}]}
@@ -80,6 +81,16 @@ assert '4000K' in brain.find('주방 조명 색온도')                         
 for p in glob.glob(T + '/b/inbox/*'): os.remove(p)
 # ---------- 한 대화는 하루 파일 하나 ----------
 import datetime as D, glob, re
+# ---------- 정제가 끝난 원문 ----------
+for p in glob.glob(T + '/b/archive/*'): os.remove(p)
+def old(key, date, *eps): open(f'{T}/b/archive/{key}.20270101000000.md', 'w', encoding='utf-8').write(f'v:1|source:claude-code|key:{key}|date:{date}\n' + ''.join(f'## {i}. {a[:40]}\n요청: {a}\n결과: {b}\n' for i, (a, b) in enumerate(eps, 1)))
+for i in range(12): old(f'20261101-08{i:02d}-auto-1111{i:04d}', '2026-11-01', (f'기타 잡담 {i}', f'다른 이야기 {i} 내용입니다. ' * 10))
+old('20261210-0900-auto-7777bbbb', '2026-12-10', ('욕실 환풍기 고르기', '환풍기 종류를 견주었습니다. ' * 60 + '환풍기 타공 지름은 150mm입니다. ' + '그 밖의 설명입니다. ' * 60), ('욕실 환풍기 배선', '환풍기 배선은 2.5SQ 전선을 씁니다. ' * 3))
+o = brain.find('욕실 환풍기 타공 지름'); assert '150mm' in o and '2.5SQ' in o and '20261210-0900-auto-7777bbbb' in o and not o.startswith('기록 없음') and len(o) < 2500, o   # 긴 답변에서는 맞는 대목을, 같은 대화의 다른 대목도 보여 준다
+o = brain.find('2026-12-05~2026-12'); assert '대화 1개' in o and '욕실 환풍기 고르기' in o, o                       # 기간만 있으면 그때의 대화 목록
+assert '150mm' in brain.find('2026-12-10 환풍기 타공') and '150mm' not in brain.find('2026-11 환풍기 타공') and brain.find('2020-01').startswith('기록 없음')
+n = []; real = brain.read; brain.read = lambda p: n.append(p) or real(p); brain.build_old(9); brain.read = real; assert not n   # 한 번 읽은 원문은 다시 읽지 않는다
+os.remove(glob.glob(T + '/b/archive/20261210*')[0]); assert '150mm' not in brain.find('욕실 환풍기 타공 지름')        # 지운 원문은 색인에서도 빠진다
 P = T + '/day/x'; os.makedirs(P); brain.SOURCES = [('claude-code', T + '/day/*/*.jsonl', brain.read_claude, lambda p: os.path.basename(p)[:8])]   # 위 시험의 대화와 섞이지 않게 한다
 def at(s): return D.datetime.strptime(s, '%Y-%m-%d %H:%M').replace(tzinfo=brain.KST)
 def talk(sid, n, when, ans=None, folder=P):

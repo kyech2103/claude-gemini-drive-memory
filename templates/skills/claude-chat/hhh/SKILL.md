@@ -15,8 +15,9 @@ folders (every search is parentId = '<id>' and (...), never all of Drive):
   root {{ROOT_ID}} | mem {{MEM_ID}} | mem/old {{MEMOLD_ID}} | archive {{ARCHIVE_ID}} | inbox {{INBOX_ID}}
 
 step 0, only if you can run a shell on the user's own computer (Claude Code) and ~/.claude/brain/brain.py exists there:
-  python "$HOME/.claude/brain/brain.py" find "<question's subject nouns, with a synonym or the English name if there is one>"
-  It prints the current conclusion (STATE) and LOG lines of the closest topics, and recent conversations not merged yet (newer wins on conflict). "주의:" at the start → open the answer with it in one line. "관련이 약할 수 있음" → use it only if it really is about the question. A "[ai-brain]" line at the end → pass it on in one line after the answer.
+  python "$HOME/.claude/brain/brain.py" find "<question's subject nouns, plus 3-5 other words the record itself may have used: synonyms, the English or product name, the broader subject>"
+  The question has a time (지난주, 12월) → add it as YYYY-MM-DD, YYYY-MM or from~to: only conversations of that time are searched, and a time with no other words lists them.
+  It prints the current conclusion (STATE) and LOG lines of the closest topics, recent conversations not merged yet, and matching parts of older original conversations (newer wins on conflict). "주의:" at the start → open the answer with it in one line. "관련이 약할 수 있음" → use it only if it really is about the question. A "[ai-brain]" line at the end → pass it on in one line after the answer.
   The answer is there → answer now and skip the steps below.
 step 1, in parallel: pick 2-5 subject nouns (Korean, English, synonyms; not verbs).
   - search root: title = '_status.md' or title = 'index.md'. index.md lines are topic|updated|aliases|결론 (read_file_content it if the snippet is cut off) → pick 1-3 topics.
