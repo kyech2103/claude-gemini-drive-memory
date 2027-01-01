@@ -16,7 +16,7 @@ rules:
 5. `gh repo view ai-brain-ops` succeeds → stop and ask for another repo name.
 6. Local Drive folder: check `G:/내 드라이브`, `G:/My Drive`, `~/Google Drive/My Drive`, `~/Library/CloudStorage/GoogleDrive-*/My Drive`. BRAIN = <the one found>/1_AI_Brain, or `none`.
 7. Ask: will they also save from Gemini on a second Google account? Yes → ask for that account's email (SECONDARY_EMAIL).
-8. List what you will create: Drive folder 1_AI_Brain, Claude Code skills sss and hhh, private GitHub repo ai-brain-ops, weekly routine ai-brain-ingest, and, if BRAIN is not none, ~/.claude/brain with a 15-minute scheduled job and a UserPromptSubmit hook (automatic save and recall); with a second account also the folder ai_brain_relay shared with SECONDARY_EMAIL as editor. Wait for a clear yes.
+8. List what you will create: Drive folder 1_AI_Brain, Claude Code skills sss and hhh, private GitHub repo ai-brain-ops, weekly routine ai-brain-ingest, and, if BRAIN is not none, ~/.claude/brain with a 15-minute scheduled job (automatic save); with a second account also the folder ai_brain_relay shared with SECONDARY_EMAIL as editor. Wait for a clear yes.
 
 ## 1. Drive folders
 create_file with contentMimeType=application/vnd.google-apps.folder and no content:
@@ -37,16 +37,14 @@ ROOT_ID, INBOX_ID, ARCHIVE_ID, MEM_ID, MEMOLD_ID (mem/old), BRAIN, SINCE (today,
 2. Copy out/skills/claude-code/sss and hhh into ~/.claude/skills/.
 3. Only if ~/.gemini/config exists and BRAIN is not none: copy out/skills/antigravity/sss and hhh into ~/.gemini/config/skills/, stopping and asking if they exist.
 
-## 3a. Automatic save and recall (skip if BRAIN is none)
+## 3a. Automatic save (skip if BRAIN is none)
 Needs Python 3.12+. No LLM calls, no packages. ~/.claude/brain exists → stop and ask.
 1. `bash fill.sh ids.env local` must print OK. Copy out/local to ~/.claude/brain. There, `python test_brain.py` must print OK.
 2. Run `python brain.py sync` every 15 minutes, with absolute paths:
    - Windows: Register-ScheduledTask AI-Brain-sync with pythonw.exe, arguments `-X utf8 <path>/brain.py sync`, a trigger repeating every 15 minutes, StartWhenAvailable, AllowStartIfOnBatteries, MultipleInstances IgnoreNew.
    - macOS/Linux: a crontab line `*/15 * * * * <python3> <path>/brain.py sync`.
-3. Back up ~/.claude/settings.json, then ADD (keep existing hooks) under hooks.UserPromptSubmit:
-   `{"hooks":[{"type":"command","command":"<python, absolute>","args":["<path>/brain.py","recall"],"timeout":5}]}`
-4. Run the job once: last_run.txt must end with ok.
-5. Gemini chats: tell the user how to request a Google Takeout export (README, "Gemini 대화 모으기"). Optional: they can paste out/local/gemini_daily_prompt.txt into Gemini > 예약, daily at 3 AM; it covers task-mode chats only.
+3. Run the job once: last_run.txt must end with ok.
+4. Gemini chats: tell the user how to request a Google Takeout export (README, "Gemini 대화 모으기"). Optional: they can paste out/local/gemini_daily_prompt.txt into Gemini > 예약, daily at 3 AM; it covers task-mode chats only.
 
 ## 4. GitHub repo
 1. `bash repo/test/verify_test.sh` must pass.

@@ -17,6 +17,7 @@ rules:
 call 1 (one command, about 1 second):
   python "$HOME/.claude/brain/brain.py" find "<question's subject nouns, with a synonym or the English name if there is one>"
   It prints the current conclusion (STATE) and matching LOG lines of the closest topics, up to 3 recent conversations not merged yet, and other candidate topics.
+  - It ends with a "[ai-brain]" line → after the answer, pass that new-version notice on in one line.
   - It starts with "주의:" → open the answer with that warning in one line.
   - A recent conversation is newer than a topic: on conflict the newer date wins.
   - "관련이 약할 수 있음" → use it only if it really is about the question.

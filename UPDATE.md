@@ -3,7 +3,7 @@
 The user asked you to update an existing install. Talk to them in Korean, in plain words. Work from this folder.
 
 rules:
-- Never touch the user's records: inbox, archive, mem, me.md, index.md, _status.md, and state.json, index.json, used/ in ~/.claude/brain.
+- Never touch the user's records: inbox, archive, mem, me.md, index.md, _status.md, and state.json, index.json in ~/.claude/brain.
 - Never overwrite a file the user changed. Show the difference and ask.
 - Back up every file before replacing it. Copy file contents exactly; fill placeholders only with fill.sh.
 - Never share 1_AI_Brain or commit ids.env.
@@ -33,7 +33,9 @@ Run `bash fill.sh ids.env <part>` for each changed part; it must print OK. Copy 
 | templates/skills/claude-chat, gemini | only the user can do this: tell them which zip in out/upload to upload again |
 | templates/secondary | only the user can do this: paste the new script or upload the new zip |
 
-INSTALL.md also changed in the scheduled job, the hook or the routine → explain the difference and change it only after a yes.
+OLD is 1.2.0 or older, or unknown → automatic recall was removed in 1.3.0. Back up ~/.claude/settings.json and delete only the hooks.UserPromptSubmit entry that runs `brain.py recall` (keep every other hook). Then delete ~/.claude/brain/used, which only recall wrote. Say so in step 2.4, before the yes.
+
+INSTALL.md also changed in the scheduled job or the routine → explain the difference and change it only after a yes.
 
 ## 4. Finish
 Remove the temporary worktree. Tell the user what was replaced, where the backups are, and what is left for them to do.
