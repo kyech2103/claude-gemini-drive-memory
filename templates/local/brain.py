@@ -4,7 +4,7 @@ find : 질문이나 핵심어로 기억을 한 번에 찾는다 (/hhh가 쓴다)
 """
 import collections, datetime, glob, html, json, math, os, re, sys, time, urllib.request, zipfile
 
-VERSION = '1.4.0'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
+VERSION = '1.4.1'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
 REPO = 'kyech2103/claude-gemini-drive-memory'
 
 HOME = os.path.expanduser('~')
