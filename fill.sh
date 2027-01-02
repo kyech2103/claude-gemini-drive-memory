@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# fill.sh ids.env drive|skills|secondary: templates/<part>의 {{KEY}}를 ids.env 값으로 채워 out/<part>에 넣는다. 못 채운 칸이 있으면 실패한다
+# fill.sh ids.env drive|skills|local|secondary: templates/<part>의 {{KEY}}를 ids.env 값으로 채워 out/<part>에 넣는다. 못 채운 칸이 있으면 실패한다
 set -eu
 cd "$(dirname "$0")"
 env=$1; part=$2
-[ -d "templates/$part" ] || { echo "FAIL: usage: fill.sh ids.env drive|skills|secondary"; exit 1; }
+[ -d "templates/$part" ] || { echo "FAIL: usage: fill.sh ids.env drive|skills|local|secondary"; exit 1; }
 args=()
+has_brain_home=0
 while IFS='=' read -r k v; do
   [ -n "$k" ] || continue
+  [ "$k" = "BRAIN_HOME" ] && has_brain_home=1
   case $v in *[\|\&\\]*) echo "FAIL: 쓸 수 없는 문자: $k"; exit 1 ;; esac
   args+=(-e "s|{{$k}}|$v|g")
 done < <(tr -d '\r' < "$env")
+if [ "$has_brain_home" -eq 0 ]; then
+  args+=(-e "s|{{BRAIN_HOME}}|\$HOME/.ai-brain|g")
+fi
 
 mkdir -p out; rm -rf "out/$part"; cp -r "templates/$part" "out/$part"
 find "out/$part" -type f | while IFS= read -r f; do
@@ -17,7 +22,7 @@ find "out/$part" -type f | while IFS= read -r f; do
 done
 if grep -rl '{{' "out/$part"; then echo "FAIL: 못 채운 칸이 있음"; exit 1; fi
 
-mkzip() { # mkzip <부모 폴더> <스킬 이름> <zip 이름>: claude.ai와 Gemini는 <이름>/SKILL.md 구조의 zip을 받는다
+mkzip() { # mkzip <부모 폴더> <스킬 이름> <zip 이름>: Gemini와 claude.ai는 <이름>/SKILL.md 구조의 zip을 받는다
   ( here=$PWD; cd "$1"
     if command -v zip >/dev/null; then zip -qr "$here/out/upload/$3" "$2"
     elif [ -x "${SYSTEMROOT:-/none}/System32/tar.exe" ]; then "$SYSTEMROOT/System32/tar.exe" -a -cf "$3" "$2" && mv "$3" "$here/out/upload/$3"

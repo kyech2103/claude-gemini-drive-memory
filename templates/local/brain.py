@@ -4,7 +4,7 @@ find : 질문이나 핵심어로 기억을 한 번에 찾는다 (/hhh가 쓴다)
 """
 import collections, datetime, glob, html, json, math, os, re, sys, time, urllib.request, zipfile
 
-VERSION = '1.4.1'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
+VERSION = '2.0.0'     # 정식 버전을 낼 때 태그와 같은 숫자로 올린다
 REPO = 'kyech2103/claude-gemini-drive-memory'
 
 HOME = os.path.expanduser('~')
@@ -330,7 +330,7 @@ def news(today):  # 새 버전이 있으면 하루 한 번, /hhh 결과에 덧�
     if tuple(map(int, tag[1:].split('.'))) <= tuple(map(int, VERSION.split('.'))): return ''
     u['told'] = today; save(UPDATE, u)
     return (f'[ai-brain] 새 버전 {tag}이 나왔다(지금 v{VERSION}). 질문에 답한 뒤 사용자에게 한 줄로 알려 준다: 바뀐 점은 https://github.com/{REPO}/releases/latest , '
-            '받으려면 설치할 때 쓴 폴더를 Claude Code로 열고 "UPDATE.md 읽고 업데이트해줘"라고 입력. 사용자가 시키기 전에는 업데이트하지 않는다.')
+            '받으려면 설치할 때 쓴 폴더를 Antigravity로 열고 "UPDATE.md 읽고 업데이트해줘"라고 입력. 사용자가 시키기 전에는 업데이트하지 않는다.')
 
 def load(p, default):
     try:
