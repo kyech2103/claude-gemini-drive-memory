@@ -15,7 +15,7 @@ rules:
 - A part the records lack → "기록 없음" for that part. Never fill gaps with guesses or general knowledge.
 
 call 1 (one command, about 1 second):
-  python "$HOME/.claude/brain/brain.py" find "<question's subject nouns, plus 3-5 other words the record itself may have used: synonyms, the English or product name, the broader subject>"
+  python "{{BRAIN_HOME}}/brain.py" find "<question's subject nouns, plus 3-5 other words the record itself may have used: synonyms, the English or product name, the broader subject>"
   The question has a time (지난주, 12월) → add it as YYYY-MM-DD, YYYY-MM or from~to: only conversations of that time are searched, and a time with no other words lists them.
   It prints the current conclusion (STATE) and matching LOG lines of the closest topics, up to 3 recent conversations not merged yet, up to 2 matching parts of older original conversations (지난 대화 원문), and other candidate topics.
   - It ends with a "[ai-brain]" line → after the answer, pass that new-version notice on in one line.
